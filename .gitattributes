@@ -1,0 +1,23 @@
+# Все shell-скрипты — LF, даже на Windows
+*.sh text eol=lf
+
+# Makefile — LF (иначе make на Linux ломается)
+Makefile text eol=lf
+
+# .env — LF (парсеры не любят \r в значениях)
+.env* text eol=lf
+
+# YAML — LF
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Python — LF
+*.py text eol=lf
+
+# SQL — LF
+*.sql text eol=lf
+
+# Бинарные файлы — не трогать
+*.jar binary
+*.parquet binary
+*.gz binary
