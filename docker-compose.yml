@@ -1,0 +1,169 @@
+version: '3.8'
+
+x-airflow-common: &airflow-common
+  build: ./airflow
+  env_file:
+    - .env  
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__FERNET_KEY: ''
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__API__AUTH_BACKENDS: 'airflow.api.auth.backend.basic_auth'
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./logs:/opt/airflow/logs
+    - ./plugins:/opt/airflow/plugins
+    - ./infr-scripts:/opt/airflow/scripts
+    - ./dbt:/opt/airflow/dbt
+  user: "${AIRFLOW_UID:-50000}:0"
+  depends_on:
+    postgres:
+      condition: service_healthy
+    minio:
+      condition: service_healthy
+  networks:
+    - data-net
+
+services:
+  postgres:
+    image: postgres:16
+    env_file:
+      - .env
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infr/postgres:/docker-entrypoint-initdb.d
+      - ./infr/liquibase/changelog:/liquibase/changelog # Для Liquibase
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      retries: 5
+    ports:
+      - "5432:5432"
+    networks:
+      - data-net
+
+  minio:
+    image: pgsty/silo:latest   # Замена для minio/minio
+    command: server /data --console-address ":9001"
+    env_file:
+      - .env
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      retries: 5
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    networks:
+      - data-net
+
+  # Создание бакетов в MinIO (LH and TFS)
+  minio-init:
+    image: pgsty/mc:latest                   # было: minio/mc
+    env_file:
+      - .env
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\";
+      mc mb --ignore-existing local/lakehouse-data; 
+      mc mb --ignore-existing local/transport-exchange;
+      mc anonymous set download local/transport-exchange;
+      exit 0;
+      "
+    networks:
+      - data-net
+
+  airflow-webserver:
+    <<: *airflow-common
+    env_file:
+      - .env
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ["CMD-SHELL", 'airflow jobs check --job-type SchedulerJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # Spark для Delta Lake 
+  spark:
+    image: deltaio/delta-docker:latest
+    environment:
+      - SPARK_MODE=master
+      - SPARK_RPC_AUTHENTICATION_ENABLED=no
+      - SPARK_RPC_ENCRYPTION_ENABLED=no
+    volumes:
+      - ./spark-scripts:/opt/bitnami/spark/jobs
+    ports:
+      - "8081:8080" # Spark Master UI
+      - "7077:7077"
+    networks:
+      - data-net
+
+  # Liquibase 
+  liquibase:
+    image: liquibase/liquibase:4.29
+    env_file:
+      - .env
+    volumes:
+      - ./infr/liquibase/changelog:/liquibase/changelog
+      - ./infr/liquibase/liquibase.properties:/liquibase/liquibase.properties
+    command: --defaults-file=/liquibase/liquibase.properties update
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - data-net
+
+  # Superset 
+  superset:
+    image: apache/superset:4.1.1
+    env_file:
+      - .env
+    environment:
+      - SUPERSET_CONFIG_PATH=/app/superset-config.py
+    volumes:
+      - ./infr/superset/superset-config.py:/app/superset-config.py
+    ports:
+      - "8088:8088"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      /bin/sh -c "
+      pip install --no-cache-dir psycopg2-binary &&
+      superset db upgrade &&
+      superset fab create-admin 
+        --username \"$$SUPERSET_ADMIN_USER\"
+        --password \"$$SUPERSET_ADMIN_PASSWORD\"
+        --firstname Admin --lastname User
+        --email \"$$SUPERSET_ADMIN_EMAIL\" &&
+      superset init &&
+      gunicorn -b 0.0.0.0:8088 -w 2 --timeout 120 'superset.app:create_app()'
+      "
+    networks:
+      - data-net
+
+volumes:
+  postgres-data:
+  minio-data:
+
+networks:
+  data-net:
+    driver: bridge
