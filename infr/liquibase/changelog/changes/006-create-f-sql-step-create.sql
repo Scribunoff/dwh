@@ -1,10 +1,12 @@
 CREATE OR REPLACE FUNCTION raw.f_sql_step_creation(
-    p_step_name text,
-    p_schema_name text,
-    p_sql_text text,
-    p_materialized_flg bool,
-    p_analyze_flg bool,
-    p_postfix text
+    p_step_name        text,
+    p_schema_name      text,
+    p_sql_text         text,
+    p_materialized_flg bool,          -- deprecated, оставить для совместимости
+    p_analyze_flg      bool,
+    p_postfix          text,
+    p_params           jsonb  DEFAULT '{}'::jsonb,
+    p_write_mode       text   DEFAULT NULL   -- NEW: 'create_table'|'create_view'|'insert'|'raw'
 )
 RETURNS bool
 LANGUAGE plpgsql
@@ -12,42 +14,73 @@ VOLATILE
 PARALLEL UNSAFE
 AS $function$
 DECLARE
-    v_res bool := false;
     v_sql_expr text;
     v_trg_name text;
+    v_body     text := p_sql_text;
+    v_mode     text;
+    v_key      text;
+    v_val      jsonb;
+    v_sql_lit  text;
+    v_missing  text;
 BEGIN
-    IF p_postfix IS NOT NULL AND p_postfix <> '' THEN 
+    IF p_postfix IS NOT NULL AND p_postfix <> '' THEN
         v_trg_name := format('%I.%I', p_schema_name, p_step_name || '_' || p_postfix);
-    ELSE 
+    ELSE
         v_trg_name := format('%I.%I', p_schema_name, p_step_name);
     END IF;
 
-    IF p_materialized_flg THEN
-        v_sql_expr := 'CREATE TABLE ' || v_trg_name || ' AS ' || CHR(10);
-    ELSE
-        v_sql_expr := 'CREATE VIEW ' || v_trg_name || ' AS ' || CHR(10);
+    -- выбор режима
+    v_mode := coalesce(
+        p_write_mode,
+        case when p_materialized_flg then 'create_table' else 'create_view' end
+    );
+
+    -- подстановка плейсхолдеров
+    FOR v_key, v_val IN SELECT key, value FROM jsonb_each(p_params) LOOP
+        IF v_val = 'null'::jsonb THEN
+            v_sql_lit := 'NULL';
+        ELSIF jsonb_typeof(v_val) = 'string' THEN
+            v_sql_lit := quote_literal(v_val #>> '{}');
+        ELSIF jsonb_typeof(v_val) IN ('number', 'boolean') THEN
+            v_sql_lit := v_val::text;
+        ELSE
+            RAISE EXCEPTION 'param %: unsupported type %', v_key, jsonb_typeof(v_val);
+        END IF;
+        v_body := replace(v_body, '{{' || v_key || '}}', v_sql_lit);
+    END LOOP;
+
+    SELECT string_agg(DISTINCT m[1], ', ')
+      INTO v_missing
+    FROM regexp_matches(v_body, '\{\{([a-zA-Z_][a-zA-Z0-9_]*)\}\}', 'g') AS m;
+    IF v_missing IS NOT NULL THEN
+        RAISE EXCEPTION 'unfilled placeholders: %', v_missing;
     END IF;
 
-    v_sql_expr := v_sql_expr || p_sql_text;
-    
-    RAISE NOTICE 'Creation has been started at: %', clock_timestamp();
+    -- сборка финального SQL по режиму
+    CASE v_mode
+        WHEN 'create_table' THEN
+            v_sql_expr := 'CREATE TABLE ' || v_trg_name || ' AS ' || CHR(10) || v_body;
+        WHEN 'create_view' THEN
+            v_sql_expr := 'CREATE VIEW '  || v_trg_name || ' AS ' || CHR(10) || v_body;
+        WHEN 'insert' THEN
+            -- p_sql_text — это SELECT; таргет и колонки — снаружи
+            v_sql_expr := 'INSERT INTO ' || v_trg_name || ' ' || CHR(10) || v_body;
+        WHEN 'raw' THEN
+            -- p_sql_text — готовый SQL, ничего не оборачиваем
+            v_sql_expr := v_body;
+        ELSE
+            RAISE EXCEPTION 'unknown p_write_mode: %', v_mode;
+    END CASE;
+
+    RAISE NOTICE '[%] % started at %', v_mode, v_trg_name, clock_timestamp();
     RAISE NOTICE '%', v_sql_expr;
-    
     EXECUTE v_sql_expr;
-    
-    RAISE NOTICE 'Creation has been finished at: %', clock_timestamp();
+    RAISE NOTICE '[%] % finished at %', v_mode, v_trg_name, clock_timestamp();
 
-    IF p_analyze_flg AND p_materialized_flg THEN 
-        RAISE NOTICE 'Analyze of table % has been started at: %', v_trg_name, clock_timestamp();
+    IF p_analyze_flg AND v_mode = 'create_table' THEN
         EXECUTE 'ANALYZE ' || v_trg_name;
-        RAISE NOTICE 'Analyze of table % has been finished at: %', v_trg_name, clock_timestamp();
     END IF;
-    
-    v_res := true;
-    RETURN v_res;
 
-EXCEPTION WHEN OTHERS THEN
-    RAISE WARNING 'Ошибка при выполнении SQL (%): %', SQLSTATE, SQLERRM;
-    RETURN false;
+    RETURN true;
 END;
 $function$;
