@@ -21,9 +21,11 @@ SQL_DIR = os.path.join(os.path.dirname(__file__), "sql")
 def resolve_watermark(**context) -> int:
     hook = PostgresHook(postgres_conn_id="postgres_dwh")
     row = hook.get_first("""
-        select min(version_id) 
-        from raw.etl_state
+        select min(t.version_id) 
+        from (
+        select mart_name, max(version_id) from raw.etl_state group by 1
         where mart_name in ('a','b','c','d','a_fact')
+        ) as t
     """)
     wm = row[0] if row else None
     if wm is None:
@@ -358,6 +360,16 @@ STEPS_BUSINESS = [
         postfix=POSTFIX,
         mode="insert",
         depends_on=["step_dlt"],
+    ),
+    dict(
+        step_id="load_state",
+        schema=WRK_SCHEMA, table="etl_state",
+        sql_file=os.path.join(SQL_DIR, "business/load_state.sql"),
+        materialized=False,
+        params={},
+        postfix=POSTFIX,
+        mode="insert",
+        depends_on=["load_dlt"],
     )
 ]
 

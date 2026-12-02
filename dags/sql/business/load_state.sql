@@ -1,0 +1,1 @@
+select "dim_mart" as mart_name, version_id from {{schema_name}}.step_dlt{{postfix}}
