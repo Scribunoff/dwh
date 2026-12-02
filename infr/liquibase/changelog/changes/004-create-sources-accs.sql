@@ -48,7 +48,7 @@ $function$
 			b.pk, b.valid_from, max(b.version_id) as version_id
 		from raw.a as b
 		where 1=1
-			and b.version_id >= p_from
+			and b.version_id > p_from
 			and b.version_id <= p_to
 		group by b.pk, b.valid_from
 	) as b 
@@ -98,7 +98,7 @@ $function$
 			b.pk, max(b.version_id) as version_id
 		from raw.a_fact as b
 		where 1=1
-			and b.version_id >= p_from
+			and b.version_id > p_from
 			and b.version_id <= p_to
 		group by b.pk
 	) as b 
@@ -154,7 +154,7 @@ $function$
 			b.pk, b.valid_from, max(b.version_id) as version_id
 		from raw.b as b
 		where 1=1
-			and b.version_id >= p_from
+			and b.version_id > p_from
 			and b.version_id <= p_to
 		group by b.pk, b.valid_from
 	) as b 
@@ -208,7 +208,7 @@ $function$
 			b.pk, b.valid_from, max(b.version_id) as version_id
 		from raw.c as b
 		where 1=1
-			and b.version_id >= p_from
+			and b.version_id > p_from
 			and b.version_id <= p_to
 		group by b.pk, b.valid_from
 	) as b 
@@ -262,7 +262,7 @@ $function$
 			b.pk, b.valid_from, max(b.version_id) as version_id
 		from raw.d as b
 		where 1=1
-			and b.version_id >= p_from
+			and b.version_id > p_from
 			and b.version_id <= p_to
 		group by b.pk, b.valid_from
 	) as b 

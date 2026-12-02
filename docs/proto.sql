@@ -63,6 +63,7 @@ select
 	left join snp_A_fact 
 	on 1=1
 		and A.bk_fct = A_fct.pk
+		and A_fct.processed_dttm <= p_effective_from
 	left join snp_B
 	on 1=1
 		and A.pk=B.pk

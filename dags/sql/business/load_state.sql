@@ -1,0 +1,1 @@
+select distinct 'dim_mart'::text as mart_name, version_id::bigint from {{schema_name}}.step_dlt{{postfix}}

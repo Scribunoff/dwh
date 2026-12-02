@@ -6,12 +6,12 @@ scripts/generate_data.py
 и raw.etl_state.
 
 Режимы:
-  full         — очистить всё и загрузить базовый срез (version_id = 1)
-  incremental  — добавить порцию изменений (новый version_id)
+  full         — очистить всё и загрузить базовый срез (с заданной base_version)
+  incremental  — добавить порцию изменений (версии растут последовательно)
   verify       — только напечатать счётчики по таблицам
 
 Примеры:
-  python generate_data.py --mode full --n-entities 10000
+  python generate_data.py --mode full --n-entities 10000 --base-version 1000
   python generate_data.py --mode incremental --pct-changed 0.05
   python generate_data.py --mode verify
 """
@@ -35,6 +35,7 @@ MART_NAME = "dim_x"
 
 # SQL-фрагмент «current version» = открытая версия
 CURRENT = "valid_to = '2999-12-31'"
+SOURCES = ("a", "a_fact", "b", "c", "d")
 
 
 def get_conn():
@@ -66,27 +67,30 @@ def next_version_id(conn) -> int:
 # FULL
 # ============================================================
 def gen_full(conn, n_entities: int, n_c: int = 200, n_d: int = 100,
-             version_min: int = 1000, version_max: int = 10000,
-             seed: int = 42):
+             base_version: int = 1000, seed: int = 42):
     random.seed(seed)
     log.info(f"FULL load: n_entities={n_entities}, n_c={n_c}, n_d={n_d}, "
-             f"versions in [{version_min}, {version_max}], seed={seed}")
+             f"base_version={base_version}, seed={seed}")
 
     with conn.cursor() as cur:
         cur.execute("TRUNCATE raw.a, raw.a_fact, raw.b, raw.c, raw.d, raw.etl_state")
 
     base_valid_from = datetime(2020, 1, 1)
 
-    def rv() -> int:
-        return random.randint(version_min, version_max)
+    # Задаем версии: разные, но близкие
+    v_a      = base_version
+    v_a_fact = base_version - 2
+    v_b      = base_version + 2
+    v_c      = base_version - 1
+    v_d      = base_version + 1
 
-    # 2. Справочники C и D — у каждого своя случайная версия
-    c_rows = [(f"C{i:05d}", f"c_name_{i}", base_valid_from, SENTINEL_VALID_TO, False, rv())
+    # 2. Справочники C и D
+    c_rows = [(f"C{i:05d}", f"c_name_{i}", base_valid_from, SENTINEL_VALID_TO, False, v_c)
               for i in range(n_c)]
-    d_rows = [(f"D{i:05d}", f"d_name_{i}", base_valid_from, SENTINEL_VALID_TO, False, rv())
+    d_rows = [(f"D{i:05d}", f"d_name_{i}", base_valid_from, SENTINEL_VALID_TO, False, v_d)
               for i in range(n_d)]
 
-    # 3. A + A_fact — у каждой строки своя случайная версия
+    # 3. A + A_fact
     a_rows, a_fact_rows = [], []
     for i in range(n_entities):
         pk = f"PK{i:07d}"
@@ -94,19 +98,19 @@ def gen_full(conn, n_entities: int, n_c: int = 200, n_d: int = 100,
         has_fct = random.random() < 0.6
         bk_fct = f"FCT{i:07d}" if has_fct else None
         a_rows.append((pk, bk_fct, bk_d, f"a_rest_{i}",
-                       base_valid_from, SENTINEL_VALID_TO, False, rv()))
+                       base_valid_from, SENTINEL_VALID_TO, False, v_a))
         if has_fct:
             processed = base_valid_from + timedelta(days=random.randint(0, 365))
-            a_fact_rows.append((bk_fct, f"fct_rest_{i}", processed, False, rv()))
+            a_fact_rows.append((bk_fct, f"fct_rest_{i}", processed, False, v_a_fact))
 
-    # 4. B — тоже со своей случайной версией (может быть меньше версии A — реалистично)
+    # 4. B
     b_rows = []
     for (pk, *_rest) in a_rows:
         if random.random() < 0.4:
             bk_c = c_rows[random.randrange(n_c)][0]
             b_valid_from = base_valid_from + timedelta(days=random.randint(1, 365))
             b_rows.append((pk, bk_c, f"b_rest_{pk}",
-                           b_valid_from, SENTINEL_VALID_TO, False, rv()))
+                           b_valid_from, SENTINEL_VALID_TO, False, v_b))
 
     # 5. Insert
     with conn.cursor() as cur:
@@ -121,8 +125,8 @@ def gen_full(conn, n_entities: int, n_c: int = 200, n_d: int = 100,
     log.info(f"FULL done: a={len(a_rows)}, a_fact={len(a_fact_rows)}, b={len(b_rows)}, c={len(c_rows)}, d={len(d_rows)}")
 
     # ВАЖНО: etl_state = 0, НЕ MAX. Март должен обработать всё с нуля.
-    _refresh_sources_versions(conn)          # a, a_fact, b, c, d = MAX(...)
-    _set_mart_watermark(conn, 0)             # dim_x = 0 (mart обработает всё)
+    _refresh_sources_versions(conn)
+    _set_mart_watermark(conn, 0)
     _log_etl_state(conn, "after full")
     log.info(f"etl_state: {MART_NAME}=0 (mart will process everything)")
     return None
@@ -134,26 +138,29 @@ def gen_full(conn, n_entities: int, n_c: int = 200, n_d: int = 100,
 def gen_incremental(conn, pct_changed: float = 0.05, seed: int | None = None):
     if seed is not None:
         random.seed(seed)
-    v = next_version_id(conn)
+        
+    # Берем следующий базовый ID (будет MAX + 1)
+    base_v = next_version_id(conn) 
     now = datetime.utcnow().replace(microsecond=0)
-    log.info(f"INCREMENTAL: version_id={v}, pct_changed={pct_changed}")
+    
+    # Смещения для версий (источники обновляются с небольшим лагом)
+    v_a      = base_v
+    v_a_fact = base_v - 1
+    v_b      = base_v + 1
+    v_c      = base_v - 1
+    v_d      = base_v
+    
+    log.info(f"INCREMENTAL: base_version={base_v} (a={v_a}, b={v_b}, c={v_c}, d={v_d})")
 
     with conn.cursor() as cur:
-        # Текущее состояние A
-        cur.execute(f"""
-            SELECT pk, bk_fct, bk_d, bk_rest, valid_from
-            FROM raw.a WHERE {CURRENT}
-        """)
+        cur.execute(f"SELECT pk, bk_fct, bk_d, bk_rest, valid_from FROM raw.a WHERE {CURRENT}")
         current_a = cur.fetchall()
         if not current_a:
             log.error("raw.a пуста — сначала запустите --mode full")
             return None
 
-        # Текущее состояние B
         cur.execute(f"SELECT pk FROM raw.b WHERE {CURRENT}")
         current_b = {row[0] for row in cur.fetchall()}
-
-        # Справочники C, D
         cur.execute(f"SELECT pk FROM raw.c WHERE {CURRENT}")
         c_pks = [r[0] for r in cur.fetchall()]
         cur.execute(f"SELECT pk FROM raw.d WHERE {CURRENT}")
@@ -165,7 +172,6 @@ def gen_incremental(conn, pct_changed: float = 0.05, seed: int | None = None):
     a_close, b_close = [], []
     a_new, b_new, fct_new = [], [], []
 
-    # Распределение действий (веса)
     ACTIONS = ["update_rest", "add_b", "remove_b", "update_d", "new_fact", "late_arriving"]
     WEIGHTS = [30, 15, 15, 10, 20, 10]
     eff = now
@@ -174,99 +180,71 @@ def gen_incremental(conn, pct_changed: float = 0.05, seed: int | None = None):
         has_b = pk in current_b
         action = random.choices(ACTIONS, weights=WEIGHTS, k=1)[0]
 
-        # Валидация: если действие невозможно — fallback
-        if action == "add_b" and (has_b or not c_pks):
-            action = "update_rest"
-        elif action == "remove_b" and not has_b:
-            action = "update_rest"
-        elif action == "new_fact" and bk_fct is not None:
-            action = "update_rest"
-        elif action == "update_d" and not d_pks:
-            action = "update_rest"
+        if action == "add_b" and (has_b or not c_pks): action = "update_rest"
+        elif action == "remove_b" and not has_b: action = "update_rest"
+        elif action == "new_fact" and bk_fct is not None: action = "update_rest"
+        elif action == "update_d" and not d_pks: action = "update_rest"
 
         if action == "add_b":
-            # branch_a -> branch_b (у pk появился активный B)
-            b_new.append((pk, random.choice(c_pks), f"b_rest_{pk}",
-                          eff, SENTINEL_VALID_TO, False, v))
+            b_new.append((pk, random.choice(c_pks), f"b_rest_{pk}", eff, SENTINEL_VALID_TO, False, v_b))
 
         elif action == "remove_b":
-            # branch_b -> branch_a (B логически удалён)
             b_close.append((pk, eff))
-            b_new.append((pk, None, f"b_rest_{pk}_deleted",
-                          eff, SENTINEL_VALID_TO, True, v))
+            b_new.append((pk, None, f"b_rest_{pk}_deleted", eff, SENTINEL_VALID_TO, True, v_b))
 
         elif action == "update_d":
             a_close.append((pk, eff))
-            a_new.append((pk, bk_fct, random.choice(d_pks),
-                          f"a_rest_{pk}_v{v}", eff, SENTINEL_VALID_TO, False, v))
+            a_new.append((pk, bk_fct, random.choice(d_pks), f"a_rest_{pk}_v{v_a}", eff, SENTINEL_VALID_TO, False, v_a))
 
         elif action == "new_fact":
-            new_fct = f"FCT{v:010d}_{pk[-4:]}"
-            fct_new.append((new_fct, f"fct_rest_{pk}", now, False, v))
+            new_fct = f"FCT{v_a:010d}_{pk[-4:]}"
+            fct_new.append((new_fct, f"fct_rest_{pk}", now, False, v_a_fact))
             a_close.append((pk, eff))
-            a_new.append((pk, new_fct, bk_d, bk_rest,
-                          eff, SENTINEL_VALID_TO, False, v))
+            a_new.append((pk, new_fct, bk_d, bk_rest, eff, SENTINEL_VALID_TO, False, v_a))
 
         elif action == "late_arriving":
             late_from = now - timedelta(days=random.randint(1, 7))
             if late_from <= current_valid_from:
-                # некуда «вставлять в прошлое» — делаем обычный update
                 a_close.append((pk, eff))
-                a_new.append((pk, bk_fct, bk_d, f"a_rest_{pk}_v{v}",
-                              eff, SENTINEL_VALID_TO, False, v))
+                a_new.append((pk, bk_fct, bk_d, f"a_rest_{pk}_v{v_a}", eff, SENTINEL_VALID_TO, False, v_a))
             else:
                 a_close.append((pk, late_from))
-                a_new.append((pk, bk_fct, bk_d, f"a_rest_late_{pk}",
-                              late_from, SENTINEL_VALID_TO, False, v))
+                a_new.append((pk, bk_fct, bk_d, f"a_rest_late_{pk}", late_from, SENTINEL_VALID_TO, False, v_a))
 
         else:  # update_rest
             a_close.append((pk, eff))
-            a_new.append((pk, bk_fct, bk_d, f"a_rest_{pk}_v{v}",
-                          eff, SENTINEL_VALID_TO, False, v))
+            a_new.append((pk, bk_fct, bk_d, f"a_rest_{pk}_v{v_a}", eff, SENTINEL_VALID_TO, False, v_a))
 
-    # Применяем транзакционно
     with conn.cursor() as cur:
         for pk, vt in a_close:
             cur.execute(f"UPDATE raw.a SET valid_to = %s WHERE pk = %s AND {CURRENT}", (vt, pk))
         if a_new:
-            execute_values(cur,
-                "INSERT INTO raw.a (pk, bk_fct, bk_d, bk_rest, valid_from, valid_to, deleted_flg, version_id) VALUES %s",
-                a_new)
+            execute_values(cur, "INSERT INTO raw.a (pk, bk_fct, bk_d, bk_rest, valid_from, valid_to, deleted_flg, version_id) VALUES %s", a_new)
 
         for pk, vt in b_close:
             cur.execute(f"UPDATE raw.b SET valid_to = %s WHERE pk = %s AND {CURRENT}", (vt, pk))
         if b_new:
-            execute_values(cur,
-                "INSERT INTO raw.b (pk, bk_c, bk_rest, valid_from, valid_to, deleted_flg, version_id) VALUES %s",
-                b_new)
+            execute_values(cur, "INSERT INTO raw.b (pk, bk_c, bk_rest, valid_from, valid_to, deleted_flg, version_id) VALUES %s", b_new)
 
         if fct_new:
-            execute_values(cur,
-                "INSERT INTO raw.a_fact (pk, bk_rest, processed_dttm, deleted_flg, version_id) VALUES %s",
-                fct_new)
+            execute_values(cur, "INSERT INTO raw.a_fact (pk, bk_rest, processed_dttm, deleted_flg, version_id) VALUES %s", fct_new)
     conn.commit()
 
     log.info(
-        f"INCREMENTAL done (v={v}): a_new={len(a_new)}, b_new={len(b_new)}, "
+        f"INCREMENTAL done (v={base_v}): a_new={len(a_new)}, b_new={len(b_new)}, "
         f"fct_new={len(fct_new)}, a_closed={len(a_close)}, b_closed={len(b_close)}"
     )
 
-    _refresh_sources_versions(conn)          # обновить maxes
-    # dim_x НЕ трогаем — watermark продвинет март
+    _refresh_sources_versions(conn)
     log.info(f"etl_state: sources refreshed, {MART_NAME} unchanged (mart will advance it)")
-
-    return v
+    return base_v
 
 
 # ============================================================
 # ETL STATE + VERIFY
 # ============================================================
-SOURCES = ("a", "a_fact", "b", "c", "d")
-
-
 def _refresh_sources_versions(conn):
-    """Обновить version_id у всех источников = MAX(version_id) из источника.
-    dim_x (watermark мартa) НЕ трогаем — это работа мартa."""
+    """Обновить version_id у всех источников = MAX(version_id) из источника."""
     with conn.cursor() as cur:
         for src in SOURCES:
             cur.execute(f"""
@@ -302,7 +280,7 @@ def _log_etl_state(conn, prefix: str = ""):
 
 def verify(conn):
     with conn.cursor() as cur:
-        for tbl in ["a", "a_fact", "b", "c", "d"]:
+        for tbl in SOURCES:
             cur.execute(f"SELECT COUNT(*), MIN(version_id), MAX(version_id) FROM raw.{tbl}")
             cnt, vmin, vmax = cur.fetchone()
             log.info(f"raw.{tbl}: rows={cnt}, version range=[{vmin}, {vmax}]")
@@ -310,6 +288,7 @@ def verify(conn):
         log.info(f"raw.a (current): {cur.fetchone()[0]}")
         cur.execute(f"SELECT COUNT(*) FROM raw.b WHERE {CURRENT} AND deleted_flg = false")
         log.info(f"raw.b (current, active): {cur.fetchone()[0]}")
+        
         cur.execute("SELECT mart_name, version_id FROM raw.etl_state ORDER BY mart_name")
         rows = cur.fetchall()
         if not rows:
@@ -335,6 +314,7 @@ def main():
     p.add_argument("--n-entities", type=int, default=10000)
     p.add_argument("--n-c", type=int, default=200)
     p.add_argument("--n-d", type=int, default=100)
+    p.add_argument("--base-version", type=int, default=1000, help="Начальная версия для режима full")
     p.add_argument("--pct-changed", type=float, default=0.05)
     p.add_argument("--seed", type=int, default=None)
     args = p.parse_args()
@@ -343,7 +323,8 @@ def main():
     try:
         if args.mode == "full":
             seed = args.seed if args.seed is not None else 42
-            gen_full(conn, args.n_entities, n_c=args.n_c, n_d=args.n_d, seed=seed)
+            gen_full(conn, args.n_entities, n_c=args.n_c, n_d=args.n_d, 
+                     base_version=args.base_version, seed=seed)
         elif args.mode == "incremental":
             if gen_incremental(conn, args.pct_changed, args.seed) is None:
                 sys.exit(1)
