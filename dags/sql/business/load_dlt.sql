@@ -1,0 +1,1 @@
+select * from {{schema_name}}.step_dlt{{postfix}}

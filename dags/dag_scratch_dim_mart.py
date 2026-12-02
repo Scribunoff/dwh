@@ -75,6 +75,7 @@ STEPS_INC = [
             "right_version_id": WM,
         },
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["start "],
     ),
     dict(
@@ -87,6 +88,7 @@ STEPS_INC = [
             "right_version_id": WM,
         },
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["inc_a"],
     ),
         dict(
@@ -99,6 +101,7 @@ STEPS_INC = [
             "right_version_id": WM,
         },
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["inc_b"],
     ),
         dict(
@@ -111,6 +114,7 @@ STEPS_INC = [
             "right_version_id": WM,
         },
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["inc_b_snp_1"],
     ),
         dict(
@@ -120,6 +124,7 @@ STEPS_INC = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["inc_c_pre"],
     ),
         dict(
@@ -129,6 +134,7 @@ STEPS_INC = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["inc_c"],
     ),
         dict(
@@ -141,6 +147,7 @@ STEPS_INC = [
             "right_version_id": "{{ ti.xcom_pull(task_ids='resolve_watermark', key='watermark') | int }}",
         },
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["inc_a_b_c"],
     ),
         dict(
@@ -150,6 +157,7 @@ STEPS_INC = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["inc_d_pre"],
     ),
         dict(
@@ -162,6 +170,7 @@ STEPS_INC = [
             "right_version_id": "{{ ti.xcom_pull(task_ids='resolve_watermark', key='watermark') | int }}",
         },
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["inc_d"],
     ),
         dict(
@@ -171,6 +180,7 @@ STEPS_INC = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["inc_fct_pre"],
     ),
         dict(
@@ -180,6 +190,7 @@ STEPS_INC = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["inc_fct"],
     )
 ]
@@ -192,6 +203,7 @@ STEPS_TL = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["tl_start"],
     ),
     dict(
@@ -201,6 +213,7 @@ STEPS_TL = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["tl_a"],
     ),
     dict(
@@ -210,6 +223,7 @@ STEPS_TL = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["tl_b"],
     ),
     dict(
@@ -219,6 +233,7 @@ STEPS_TL = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["tl_c"],
     ),
     dict(
@@ -228,6 +243,7 @@ STEPS_TL = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["tl_a_fct"],
     ),
     dict(
@@ -237,6 +253,7 @@ STEPS_TL = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["tl_fct"],
     ),
     dict(
@@ -246,6 +263,7 @@ STEPS_TL = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["tl_d"],
     )
 ]
@@ -258,6 +276,7 @@ STEPS_BUSINESS = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["business_start"],
     ),
     dict(
@@ -267,6 +286,7 @@ STEPS_BUSINESS = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["step_1"],
     ),
     dict(
@@ -276,6 +296,7 @@ STEPS_BUSINESS = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["step_2"],
     ),
     dict(
@@ -285,6 +306,7 @@ STEPS_BUSINESS = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["step_3"],
     ),
     dict(
@@ -294,6 +316,7 @@ STEPS_BUSINESS = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["step_4"],
     ),
     dict(
@@ -303,6 +326,7 @@ STEPS_BUSINESS = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["step_5"],
     ),
     dict(
@@ -312,6 +336,7 @@ STEPS_BUSINESS = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["step_final"],
     ),
     dict(
@@ -321,7 +346,18 @@ STEPS_BUSINESS = [
         materialized=True,
         params={},
         postfix=POSTFIX,
+        mode="create_table",
         depends_on=["step_del"],
+    ),
+    dict(
+        step_id="load_dlt",
+        schema=WRK_SCHEMA, table="dim_mart",
+        sql_file=os.path.join(SQL_DIR, "business/load_dlt.sql"),
+        materialized=False,
+        params={},
+        postfix=POSTFIX,
+        mode="insert",
+        depends_on=["step_dlt"],
     )
 ]
 
@@ -370,6 +406,7 @@ with DAG(
             p_analyze_flg=s["materialized"],  
             p_postfix=["postfix"],
             p_params=s["params"],
+            p_write_mode=s["mode"],
         )
 
     for s in STEPS_INC:
@@ -390,6 +427,7 @@ with DAG(
             p_analyze_flg=s["materialized"],  
             p_postfix=["postfix"],
             p_params=s["params"],
+            p_write_mode=s["mode"],
         )
 
     for s in STEPS_TL:
@@ -410,6 +448,7 @@ with DAG(
             p_analyze_flg=s["materialized"], 
             p_postfix=["postfix"],
             p_params=s["params"],
+            p_write_mode=s["mode"],
         )
 
     for s in STEPS_BUSINESS:
