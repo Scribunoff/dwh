@@ -70,14 +70,14 @@ class SQLStepOperator(BaseOperator):
 
         sql = f"""
             SELECT {self.FUNCTION_NAME}(
-                p_step_name        := %(p_step_name)s,
-                p_schema_name      := %(p_schema_name)s,
-                p_sql_text         := %(p_sql_text)s,
+                p_step_name        := %(p_step_name)s::text,
+                p_schema_name      := %(p_schema_name)s::text,
+                p_sql_text         := %(p_sql_text)s::text,
                 p_materialized_flg := %(p_materialized_flg)s,
                 p_analyze_flg      := %(p_analyze_flg)s,
-                p_postfix          := %(p_postfix)s,
-                p_params           := %(p_params)s,
-                p_write_mode       := %(p_write_mode)s
+                p_postfix          := %(p_postfix)s::text,
+                p_params           := %(p_params)s::jsonb,
+                p_write_mode       := %(p_write_mode)s::text
             )
         """
         params = {

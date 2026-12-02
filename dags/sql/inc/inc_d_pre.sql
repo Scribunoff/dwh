@@ -1,5 +1,5 @@
 select 
 	pk,
 	min(valid_from) as valid_from
-from {{schema_name}}.f_inc_d({{left_version}} , {{right_version}})
+from {{schema_name}}.f_inc_d({{left_version_id}} , {{right_version_id}})
 group by 1

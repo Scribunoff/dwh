@@ -9,7 +9,7 @@ from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.operators.empty import EmptyOperator
 
 
-from my_ops import SQLStepOperator
+from sql_step_operator import SQLStepOperator
 
 
 SQL_DIR = os.path.join(os.path.dirname(__file__), "sql")
@@ -23,8 +23,9 @@ def resolve_watermark(**context) -> int:
     row = hook.get_first("""
         select min(t.version_id) 
         from (
-        select mart_name, max(version_id) from raw.etl_state group by 1
+        select mart_name, max(version_id) as version_id from raw.etl_state
         where mart_name in ('a','b','c','d','a_fact')
+        group by 1
         ) as t
     """)
     wm = row[0] if row else None
@@ -59,11 +60,11 @@ PREV_WM = (
 )
 
 POSTFIX = (
-    "{{ default(params.postfix, true) }}"    
+    "{{ params.postfix | default('') }}"    
 )
 
 WRK_SCHEMA = (
-    "{{ default(params.work_schema, true) }}"    
+    "{{ params.schema_work | default('raw') }}"    
 )
 
 STEPS_INC = [
@@ -78,7 +79,7 @@ STEPS_INC = [
         },
         postfix=POSTFIX,
         mode="create_table",
-        depends_on=["start "],
+        depends_on=["start"],
     ),
     dict(
         step_id="inc_b",
@@ -406,6 +407,7 @@ with DAG(
 
     start = EmptyOperator(task_id="start")
 
+    tasks["start"] = start
 
     for s in STEPS_INC:
         tasks[s["step_id"]] = SQLStepOperator(
@@ -428,6 +430,8 @@ with DAG(
 
     tl_start = EmptyOperator(task_id="tl_start")
 
+    tasks["tl_start"] = tl_start
+
     for s in STEPS_TL:
         tasks[s["step_id"]] = SQLStepOperator(
             task_id=s["step_id"],
@@ -449,6 +453,8 @@ with DAG(
 
     business_start = EmptyOperator(task_id="business_start")
 
+    tasks["business_start"] = business_start
+
     for s in STEPS_BUSINESS:
         tasks[s["step_id"]] = SQLStepOperator(
             task_id=s["step_id"],
@@ -468,3 +474,5 @@ with DAG(
             tasks[parent] >> tasks[s["step_id"]]
 
     resolve_watermark >> start
+    tasks[STEPS_INC[-1]["step_id"]] >> tl_start
+    tasks[STEPS_TL[-1]["step_id"]] >> business_start
