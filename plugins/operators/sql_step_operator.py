@@ -1,3 +1,13 @@
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from airflow.models import BaseOperator
+from airflow.providers.postgres.hooks.postgres import PostgresHook
+
+log = logging.getLogger(__name__)
+
 class SQLStepOperator(BaseOperator):
     FUNCTION_NAME = "raw.f_sql_step_creation"
 
