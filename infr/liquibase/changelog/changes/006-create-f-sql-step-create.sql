@@ -35,6 +35,9 @@ BEGIN
         case when p_materialized_flg then 'create_table' else 'create_view' end
     );
 
+    v_body := replace(v_body, '{{schema_name}}', p_schema_name);
+    v_body := replace(v_body, '{{postfix}}',     coalesce(p_postfix, ''));
+
     -- подстановка плейсхолдеров
     FOR v_key, v_val IN SELECT key, value FROM jsonb_each(p_params) LOOP
         IF v_val = 'null'::jsonb THEN
@@ -59,7 +62,7 @@ BEGIN
     -- сборка финального SQL по режиму
     CASE v_mode
         WHEN 'create_table' THEN
-            v_sql_expr := 'CREATE TABLE ' || v_trg_name || ' AS ' || CHR(10) || v_body;
+            v_sql_expr := 'CREATE TEMP TABLE ' || v_trg_name || ' AS ' || CHR(10) || v_body;
         WHEN 'create_view' THEN
             v_sql_expr := 'CREATE VIEW '  || v_trg_name || ' AS ' || CHR(10) || v_body;
         WHEN 'insert' THEN
