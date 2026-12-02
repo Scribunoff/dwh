@@ -38,7 +38,7 @@ class SQLStepOperator(BaseOperator):
         if bool(p_sql_text) == bool(p_sql_file):
             raise ValueError(f"{self.__class__.__name__}: pass exactly one of p_sql_text / p_sql_file")
 
-        valid = {"create_table", "create_view", "insert", "raw"}
+        valid = {"create_table", "create_view", "insert", "delete","raw"}
         if p_write_mode not in valid:
             raise ValueError(f"p_write_mode must be one of {valid}, got {p_write_mode}")
 

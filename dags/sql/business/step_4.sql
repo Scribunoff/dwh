@@ -9,6 +9,6 @@ select
 	src.bk_d           
 from {{schema_name}}.step_3{{postfix}} src
 left join {{schema_name}}.v_snp_b B
-	on  B.pk          = tl.pk
-	and B.valid_from <= tl.valid_from
-	and B.valid_to   >  tl.valid_from
+	on  B.pk          = src.pk
+	and B.valid_from <= src.valid_from
+	and B.valid_to   >  src.valid_from

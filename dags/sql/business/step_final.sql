@@ -9,8 +9,8 @@ select
 	src.bk_d,      
 	'branch_b'               as branch_cd,
 	false as deleted_flg,
-	{{ right_version_id }}  as version_id
-from {{schema_name}}.step_5{{postfix}}
+	{{right_version_id}}  as version_id
+from {{schema_name}}.step_5{{postfix}} src
 
 union all 
 
@@ -25,5 +25,5 @@ select
 	src.bk_d,      
 	'branch_a'               as branch_cd,
 	false as deleted_flg,
-	{{ right_version_id }}  as version_id
-from {{schema_name}}.step_3{{postfix}} 
+	{{right_version_id}}  as version_id
+from {{schema_name}}.step_3{{postfix}} src

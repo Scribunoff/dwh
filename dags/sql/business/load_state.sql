@@ -1,1 +1,1 @@
-select "dim_mart" as mart_name, version_id from {{schema_name}}.step_dlt{{postfix}}
+select distinct 'dim_mart'::text as mart_name, version_id::bigint from {{schema_name}}.step_dlt{{postfix}}

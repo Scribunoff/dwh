@@ -56,7 +56,7 @@ $function$
 			b.pk, b.branch_cd, b.valid_from, max(b.version_id) as version_id
 		from raw.dim_mart as b
 		where 1=1
-			and b.version_id >= p_from
+			and b.version_id > p_from
 			and b.version_id <= p_to
 		group by b.pk, b.branch_cd, b.valid_from
 	) as b 

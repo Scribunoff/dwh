@@ -9,7 +9,7 @@ select
     src.bk_d,
     src.branch_cd,
     true                as deleted_flg,
-    {{ right_version_id }}       as version_id
+    {{right_version_id}}       as version_id
     from {{schema_name}}.dim_mart as src
     left join {{schema_name}}.step_final{{postfix}} bl
     on 1=1

@@ -8,5 +8,4 @@ select
 from {{schema_name}}.step_1{{postfix}} src
 left join {{schema_name}}.v_snp_a_fact A_fct
     on  A_fct.pk          = src.bk_fct
-    and A_fct.valid_from <= src.valid_from
-    and A_fct.valid_to   >  src.valid_from
+    and A_fct.processed_dttm <= src.valid_from

@@ -7,6 +7,7 @@ from airflow import DAG
 from airflow.operators.python import PythonOperator
 from airflow.providers.postgres.hooks.postgres import PostgresHook
 from airflow.operators.empty import EmptyOperator
+from airflow.exceptions import AirflowSkipException
 
 
 from sql_step_operator import SQLStepOperator
@@ -27,11 +28,11 @@ def resolve_watermark(**context) -> int:
         from (
             select mart_name, max(version_id) as version_id 
             from raw.etl_state
-            where mart_name in ('a','b','c','d','a_fact')
+            where mart_name in ('a','b','a_fact')
             group by 1
         ) as t
     """)
-    wm = wm_row[0] if wm_row else None
+    wm = wm_row[0] if wm_row else 0
 
     if wm is None:
         raise ValueError("Watermark is null — sources not loaded yet")
@@ -42,7 +43,17 @@ def resolve_watermark(**context) -> int:
         from raw.etl_state
         where mart_name = 'dim_mart'
     """)    
-    prev = prev_row[0] if prev_row else None
+    prev = prev_row[0] if prev_row else 0
+
+    if prev is None:
+        prev = 0
+
+    # 3. ПРОВЕРКА: Если новых данных нет — скипаем DAG
+    if wm <= prev:
+        raise AirflowSkipException(
+            f"Нет новых данных для обработки. "
+            f"Текущая версия мартa ({prev}) >= версии источников ({wm})."
+        )
 
     ti = context["ti"]
     ti.xcom_push(key="watermark", value=wm)
@@ -69,13 +80,13 @@ PREV_WM = (
     "   | int(default=0) }}"
 )
 
-POSTFIX = (
-    "{{ params.postfix | default('') }}"    
-)
+POSTFIX = "{{ params.postfix | default('', true) }}"
 
 WRK_SCHEMA = (
     "{{ params.schema_work | default('raw') }}"    
 )
+
+MAX_DATE = '2999-12-31 00:00:00'
 
 STEPS_INC = [
     dict(
@@ -156,8 +167,8 @@ STEPS_INC = [
         sql_file=os.path.join(SQL_DIR, "inc/inc_d_pre.sql"),
         materialized=True,
         params={
-            "left_version_id":  "{{ ti.xcom_pull(task_ids='resolve_watermark', key='prev_watermark') | int(default=0) }}",
-            "right_version_id": "{{ ti.xcom_pull(task_ids='resolve_watermark', key='watermark') | int }}",
+            "left_version_id":  PREV_WM,
+            "right_version_id": WM,
         },
         postfix=POSTFIX,
         mode="create_table",
@@ -179,8 +190,8 @@ STEPS_INC = [
         sql_file=os.path.join(SQL_DIR, "inc/inc_fct_pre.sql"),
         materialized=True,
         params={
-            "left_version_id":  "{{ ti.xcom_pull(task_ids='resolve_watermark', key='prev_watermark') | int(default=0) }}",
-            "right_version_id": "{{ ti.xcom_pull(task_ids='resolve_watermark', key='watermark') | int }}",
+            "left_version_id":  PREV_WM,
+            "right_version_id": WM,
         },
         postfix=POSTFIX,
         mode="create_table",
@@ -274,7 +285,7 @@ STEPS_TL = [
         schema=WRK_SCHEMA, table="tl_res",
         sql_file=os.path.join(SQL_DIR, "tl/tl_res.sql"),
         materialized=True,
-        params={},
+        params={"max_date":MAX_DATE},
         postfix=POSTFIX,
         mode="create_table",
         depends_on=["tl_d"],
@@ -337,7 +348,9 @@ STEPS_BUSINESS = [
         schema=WRK_SCHEMA, table="step_final",
         sql_file=os.path.join(SQL_DIR, "business/step_final.sql"),
         materialized=True,
-        params={},
+        params={
+            "right_version_id": WM
+        },
         postfix=POSTFIX,
         mode="create_table",
         depends_on=["step_5"],
@@ -347,7 +360,9 @@ STEPS_BUSINESS = [
         schema=WRK_SCHEMA, table="step_del",
         sql_file=os.path.join(SQL_DIR, "business/step_del.sql"),
         materialized=True,
-        params={},
+        params={
+            "right_version_id": WM
+        },
         postfix=POSTFIX,
         mode="create_table",
         depends_on=["step_final"],
@@ -363,6 +378,16 @@ STEPS_BUSINESS = [
         depends_on=["step_del"],
     ),
     dict(
+        step_id="dq_checks",
+        schema=WRK_SCHEMA, table="dq_checks",
+        sql_file=os.path.join(SQL_DIR, "business/dq_checks.sql"),
+        materialized=False,
+        params={},
+        postfix=POSTFIX,
+        mode="raw",         
+        depends_on=["step_dlt"],
+    ),
+    dict(
         step_id="load_dlt",
         schema=WRK_SCHEMA, table="dim_mart",
         sql_file=os.path.join(SQL_DIR, "business/load_dlt.sql"),
@@ -370,7 +395,17 @@ STEPS_BUSINESS = [
         params={},
         postfix=POSTFIX,
         mode="insert",
-        depends_on=["step_dlt"],
+        depends_on=["dq_checks"],
+    ),
+    dict(
+        step_id="delete_state",
+        schema=WRK_SCHEMA, table="etl_state",
+        sql_file=os.path.join(SQL_DIR, "business/delete_state.sql"),
+        materialized=False,
+        params={},
+        postfix=POSTFIX,
+        mode="delete",
+        depends_on=["load_dlt"],
     ),
     dict(
         step_id="load_state",
@@ -380,7 +415,7 @@ STEPS_BUSINESS = [
         params={},
         postfix=POSTFIX,
         mode="insert",
-        depends_on=["load_dlt"],
+        depends_on=["delete_state"],
     )
 ]
 
@@ -389,9 +424,9 @@ STEPS_BUSINESS = [
 # 3. DAG
 # ---------------------------------------------------------------------------
 with DAG(
-    dag_id="mart_build",
+    dag_id="pure_sql_mart",
     description="SCD2 mart build: sources -> tl_res -> mart (append-only)",
-    schedule="@daily",
+    schedule=None,
     start_date=datetime(2024, 1, 1),
     catchup=False,
     max_active_runs=1,
@@ -423,7 +458,7 @@ with DAG(
         tasks[s["step_id"]] = SQLStepOperator(
             task_id=s["step_id"],
             postgres_conn_id="postgres_dwh",
-            p_step_name=s["step_id"],
+            p_step_name=s["table"],
             p_schema_name=s["schema"],
             p_sql_file=s["sql_file"],
             p_materialized_flg=s["materialized"],
@@ -446,7 +481,7 @@ with DAG(
         tasks[s["step_id"]] = SQLStepOperator(
             task_id=s["step_id"],
             postgres_conn_id="postgres_dwh",
-            p_step_name=s["step_id"],
+            p_step_name=s["table"],
             p_schema_name=s["schema"],
             p_sql_file=s["sql_file"],
             p_materialized_flg=s["materialized"],
@@ -469,7 +504,7 @@ with DAG(
         tasks[s["step_id"]] = SQLStepOperator(
             task_id=s["step_id"],
             postgres_conn_id="postgres_dwh",
-            p_step_name=s["step_id"],
+            p_step_name=s["table"],
             p_schema_name=s["schema"],
             p_sql_file=s["sql_file"],
             p_materialized_flg=s["materialized"],

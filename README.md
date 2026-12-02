@@ -12,7 +12,7 @@ The repository compares multiple ways of building the exact same business entity
 
 | # | Engine / Paradigm | Implementation Approach | Key Focus Areas | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **1** | **PostgreSQL (RDBMS / MPP-style)** | Pure SQL (`MERGE` / `INSERT-UPDATE` transactions) | Indexing, surrogate keys, transaction isolation, late-arriving records | In Progress |
+| **1** | **PostgreSQL (RDBMS / MPP-style)** | Pure SQL (`INSERT-UPDATE` transactions) | Indexing, surrogate keys, transaction isolation, late-arriving records | Finished |
 | **2** | **PostgreSQL + dbt** | `dbt snapshot` & custom incremental models | Declarative state management, automated `dbt test` data quality gates | In Progress |
 | **3** | **Lakehouse (Spark + Open Table Format)** | PySpark incremental merge (`Delta` / `Iceberg`) | Partition pruning, copy-on-write vs. merge-on-read, file compaction | Planned |
 | **4** | **Lakehouse + dbt** | `dbt-spark` incremental / snapshot strategy | Unified transformation layer over object storage | Planned |
@@ -34,7 +34,7 @@ The repository compares multiple ways of building the exact same business entity
 ```text
 ├── airflow/          # Airflow configuration and environment setup
 ├── dags/             # Orchestration DAGs for ETL/ELT and SCD2 runs
-├── dbt/              # dbt models, snapshots, and data quality tests
+├── dbt/              # dbt models, snapshots, incrementals and data quality tests
 ├── infr/             # Infrastructure definitions and service configs
 ├── infr-scripts/     # Initialization and healthcheck shell scripts
 ├── plugins/          # Custom Airflow operators/hooks
@@ -93,7 +93,7 @@ make nuke && make init
 ## Roadmap
 
 - [x] Dockerized local infrastructure (`Airflow` + `PostgreSQL` + `Makefile` automation)
-- [ ] Pure SQL incremental SCD2 implementation & reconciliation tests on PostgreSQL
-- [ ] `dbt snapshot` & custom incremental SCD2 models on PostgreSQL
+- [x] Pure SQL incremental SCD2 implementation & reconciliation tests on PostgreSQL
+- [ ] `dbt custom incremental` SCD2 models on PostgreSQL
 - [ ] PySpark & `dbt-spark` SCD2 implementation on Lakehouse format
 - [ ] `dbt-snowflake` integration & benchmark comparison matrix

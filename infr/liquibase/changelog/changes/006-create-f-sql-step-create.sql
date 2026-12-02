@@ -71,14 +71,15 @@ BEGIN
     -- сборка финального SQL по режиму
     CASE v_mode
         WHEN 'create_table' THEN
-            v_sql_expr := 'CREATE TABLE ' || v_trg_name || ' AS ' || CHR(10) || v_body;
+            v_sql_expr := 'CREATE TABLE IF NOT EXISTS ' || v_trg_name || ' AS ' || CHR(10) || v_body;
         WHEN 'create_view' THEN
             v_sql_expr := 'CREATE VIEW '  || v_trg_name || ' AS ' || CHR(10) || v_body;
         WHEN 'insert' THEN
             -- p_sql_text — это SELECT; таргет и колонки — снаружи
             v_sql_expr := 'INSERT INTO ' || v_trg_name || ' ' || CHR(10) || v_body;
+        WHEN 'delete' THEN
+            v_sql_expr := 'DELETE FROM ' || v_trg_name || ' ' || CHR(10) || v_body;
         WHEN 'raw' THEN
-            -- p_sql_text — готовый SQL, ничего не оборачиваем
             v_sql_expr := v_body;
         ELSE
             RAISE EXCEPTION 'unknown p_write_mode: %', v_mode;
@@ -89,7 +90,7 @@ BEGIN
     EXECUTE v_sql_expr;
     RAISE NOTICE '[%] % finished at %', v_mode, v_trg_name, clock_timestamp();
 
-    IF p_analyze_flg AND v_mode = 'create_table' THEN
+    IF p_analyze_flg AND v_mode IN ('create_table', 'delete') THEN
         EXECUTE 'ANALYZE ' || v_trg_name;
     END IF;
 

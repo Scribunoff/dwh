@@ -13,13 +13,11 @@ from (
 	union
 	select distinct pk, valid_from from {{schema_name}}.tl_fct{{postfix}} 
 	union
-	select distinct pk, valid_to from {{schema_name}}.tl_a{{postfix}} where valid_to <> cast(max_date as timestamp(0))
+	select distinct pk, valid_to as valid_from from {{schema_name}}.tl_a{{postfix}} where valid_to <> cast({{max_date}} as timestamp(0))
 	union
-	select distinct pk, valid_to from {{schema_name}}.tl_b{{postfix}} where valid_to <> cast(max_date as timestamp(0))
+	select distinct pk, valid_to as valid_from from {{schema_name}}.tl_b{{postfix}} where valid_to <> cast({{max_date}} as timestamp(0))
 	union
-	select distinct pk, valid_to from {{schema_name}}.tl_c{{postfix}} where valid_to <> cast(max_date as timestamp(0))
+	select distinct pk, valid_to as valid_from from {{schema_name}}.tl_c{{postfix}} where valid_to <> cast({{max_date}} as timestamp(0))
 	union
-	select distinct pk, valid_to from {{schema_name}}.tl_d{{postfix}} where valid_to <> cast(max_date as timestamp(0))
-	union
-	select distinct pk, valid_to from {{schema_name}}.tl_fct{{postfix}} where valid_to <> cast(max_date as timestamp(0))
+	select distinct pk, valid_to as valid_from from {{schema_name}}.tl_d{{postfix}} where valid_to <> cast({{max_date}} as timestamp(0))
 ) as tl
