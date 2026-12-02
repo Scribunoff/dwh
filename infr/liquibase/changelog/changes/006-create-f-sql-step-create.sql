@@ -22,9 +22,15 @@ DECLARE
     v_val      jsonb;
     v_sql_lit  text;
     v_missing  text;
+    v_postfix  text;
 BEGIN
+
+    v_postfix := coalesce(p_postfix, '');
+    RAISE NOTICE 'v_postfix: %', v_postfix;
+    RAISE NOTICE 'p_postfix: %', p_postfix;
+
     IF p_postfix IS NOT NULL AND p_postfix <> '' THEN
-        v_trg_name := format('%I.%I', p_schema_name, p_step_name || '_' || p_postfix);
+        v_trg_name := format('%I.%I', p_schema_name, p_step_name || v_postfix);
     ELSE
         v_trg_name := format('%I.%I', p_schema_name, p_step_name);
     END IF;
@@ -36,7 +42,10 @@ BEGIN
     );
 
     v_body := replace(v_body, '{{schema_name}}', p_schema_name);
-    v_body := replace(v_body, '{{postfix}}',     coalesce(p_postfix, ''));
+    v_body := replace(v_body, '{{postfix}}', coalesce(v_postfix, ''));
+    v_body := replace(v_body, '{postfix}', coalesce(v_postfix, ''));
+
+
 
     -- подстановка плейсхолдеров
     FOR v_key, v_val IN SELECT key, value FROM jsonb_each(p_params) LOOP
@@ -62,7 +71,7 @@ BEGIN
     -- сборка финального SQL по режиму
     CASE v_mode
         WHEN 'create_table' THEN
-            v_sql_expr := 'CREATE TEMP TABLE ' || v_trg_name || ' AS ' || CHR(10) || v_body;
+            v_sql_expr := 'CREATE TABLE ' || v_trg_name || ' AS ' || CHR(10) || v_body;
         WHEN 'create_view' THEN
             v_sql_expr := 'CREATE VIEW '  || v_trg_name || ' AS ' || CHR(10) || v_body;
         WHEN 'insert' THEN

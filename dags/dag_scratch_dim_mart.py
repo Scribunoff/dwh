@@ -20,29 +20,39 @@ SQL_DIR = os.path.join(os.path.dirname(__file__), "sql")
 # ---------------------------------------------------------------------------
 def resolve_watermark(**context) -> int:
     hook = PostgresHook(postgres_conn_id="postgres_dwh")
-    row = hook.get_first("""
+    
+    # 1. Считаем правую границу (стабильная версия источников)
+    wm_row = hook.get_first("""
         select min(t.version_id) 
         from (
-        select mart_name, max(version_id) as version_id from raw.etl_state
-        where mart_name in ('a','b','c','d','a_fact')
-        group by 1
+            select mart_name, max(version_id) as version_id 
+            from raw.etl_state
+            where mart_name in ('a','b','c','d','a_fact')
+            group by 1
         ) as t
     """)
-    wm = row[0] if row else None
+    wm = wm_row[0] if wm_row else None
+
     if wm is None:
-        raise ValueError("watermark is null — sources not loaded yet")
+        raise ValueError("Watermark is null — sources not loaded yet")
+
+    # 2. Считаем левую границу (последняя версия в витрине)
+    prev_row = hook.get_first("""
+        select max(version_id) 
+        from raw.etl_state
+        where mart_name = 'dim_mart'
+    """)    
+    prev = prev_row[0] if prev_row else None
 
     ti = context["ti"]
     ti.xcom_push(key="watermark", value=wm)
-
-    # left/right для дельты: [prev_wm, wm)
-    # prev_wm берём из последнего успешного прогона этого DAG
-    prev = ti.xcom_pull(
-        task_ids="resolve_watermark",
-        key="watermark",
-        include_prior_dates=True,
-    )
     ti.xcom_push(key="prev_watermark", value=prev)
+
+    context["task_instance"].log.info(
+        f"Watermark resolved: prev={prev}, current={wm}. "
+        f"Delta window: ({prev}, {wm}]"
+    )
+
     return wm
 
 
@@ -51,11 +61,11 @@ def resolve_watermark(**context) -> int:
 # ---------------------------------------------------------------------------
 WM = (
     "{{ ti.xcom_pull(task_ids='resolve_watermark', key='watermark') "
-    "   | default(params.watermark, true) }}"
+    "   | default(params.right_version_id, true) }}"
 )
 PREV_WM = (
     "{{ ti.xcom_pull(task_ids='resolve_watermark', key='prev_watermark') "
-    "   | default(params.prev_watermark, true) "
+    "   | default(params.left_version_id, true) "
     "   | int(default=0) }}"
 )
 
@@ -418,7 +428,7 @@ with DAG(
             p_sql_file=s["sql_file"],
             p_materialized_flg=s["materialized"],
             p_analyze_flg=s["materialized"],  
-            p_postfix=["postfix"],
+            p_postfix=s["postfix"],
             p_params=s["params"],
             p_write_mode=s["mode"],
         )
@@ -441,7 +451,7 @@ with DAG(
             p_sql_file=s["sql_file"],
             p_materialized_flg=s["materialized"],
             p_analyze_flg=s["materialized"],  
-            p_postfix=["postfix"],
+            p_postfix=s["postfix"],
             p_params=s["params"],
             p_write_mode=s["mode"],
         )
@@ -464,7 +474,7 @@ with DAG(
             p_sql_file=s["sql_file"],
             p_materialized_flg=s["materialized"],
             p_analyze_flg=s["materialized"], 
-            p_postfix=["postfix"],
+            p_postfix=s["postfix"],
             p_params=s["params"],
             p_write_mode=s["mode"],
         )
