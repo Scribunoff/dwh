@@ -94,20 +94,12 @@ with DAG(
         python_callable=resolve_watermark,
     )
 
-    dbt_run = BashOperator(
-        task_id="dbt_run",
+    dbt_build = BashOperator(
+        task_id="dbt_build",
         bash_command=(
             f"cd /opt/airflow/dbt && "
-            f"dbt run --select +dim_mart --profiles-dir . --vars '{DBT_VARS}'"
+            f"dbt build --select +dim_mart --profiles-dir . --vars '{DBT_VARS}'"
         ),
     )
 
-    dbt_test = BashOperator(
-        task_id="dbt_test",
-        bash_command=(
-            f"cd /opt/airflow/dbt && "
-            f"dbt test --select +dim_mart --profiles-dir . --vars '{DBT_VARS}'"
-        ),
-    )
-
-    get_watermark >> dbt_run >> dbt_test
+    get_watermark >> dbt_build

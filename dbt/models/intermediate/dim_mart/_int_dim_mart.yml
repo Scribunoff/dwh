@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: int_dim_mart_business_pre
+    description: "Промежуточная сборка атрибутов перед заливкой в dim_mart (DQ Gate)"
+    
+    # 1. Проверка на дубли актуальных записей
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns:
+            - pk
+            - valid_from
+            - branch_cd
+            - deleted_flg
+          config:
+            where: "valid_to = '{{ var(\"max_date\") }}'::timestamp"
+
+    # 2. Проверка на NULL в критичных полях
+    columns:
+      - name: pk
+        tests:
+          - not_null:
+              config:
+                where: "valid_to = '{{ var(\"max_date\") }}'::timestamp"
+
+      - name: branch_cd
+        tests:
+          - not_null:
+              config:
+                where: "valid_to = '{{ var(\"max_date\") }}'::timestamp"
+
+      - name: valid_from
+        tests:
+          - not_null:
+              config:
+                where: "valid_to = '{{ var(\"max_date\") }}'::timestamp"
