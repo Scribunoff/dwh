@@ -19,7 +19,8 @@ models:
       +materialized: view
       +schema: "{{ var('wrk_schema') }}"
     intermediate:
-      +materialized: ephemeral
+      +materialized: table
+      +schema: "{{ var('wrk_schema') }}"
     marts:
       +materialized: incremental
       +incremental_strategy: delete+insert

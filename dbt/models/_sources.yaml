@@ -1,0 +1,121 @@
+version: 2
+
+sources:
+  - name: raw
+    database: dwh               
+    schema: "{{ var('wrk_schema', 'raw') }}"
+    description: "Слой источников"
+    tables:
+      - name: a
+        description: "источник A"
+        columns:
+          - name: pk
+            tests:
+              - not_null
+          - name: valid_from
+            tests:
+              - not_null
+          - name: valid_to
+            tests:
+              - not_null
+          - name: deleted_flg
+            tests:
+              - not_null
+          - name: version_id
+            tests:
+              - not_null
+          - name: bk_fct
+          - name: bk_d
+          - name: bk_rest
+      - name: b
+        description: "источник B"
+        columns:
+          - name: pk
+            tests:
+              - not_null
+          - name: valid_from
+            tests:
+              - not_null
+          - name: valid_to
+            tests:
+              - not_null
+          - name: deleted_flg
+            tests:
+              - not_null
+          - name: version_id
+            tests:
+              - not_null
+          - name: bk_c
+          - name: bk_rest
+      - name: c
+        description: "источник C"
+        columns:
+          - name: pk
+            tests:
+              - not_null
+          - name: valid_from
+            tests:
+              - not_null
+          - name: valid_to
+            tests:
+              - not_null
+          - name: deleted_flg
+            tests:
+              - not_null
+          - name: version_id
+            tests:
+              - not_null
+          - name: bk_rest
+      - name: d
+        description: "источник D"
+        columns:
+          - name: pk
+            tests:
+              - not_null
+          - name: valid_from
+            tests:
+              - not_null
+          - name: valid_to
+            tests:
+              - not_null
+          - name: deleted_flg
+            tests:
+              - not_null
+          - name: version_id
+            tests:
+              - not_null
+          - name: bk_rest
+      - name: a_fact
+        description: "источник C"
+        columns:
+          - name: pk
+            tests:
+              - not_null
+          - name: processed_dttm
+            tests:
+              - not_null
+          - name: deleted_flg
+            tests:
+              - not_null
+          - name: version_id
+            tests:
+              - not_null
+          - name: bk_rest
+      - name: etl_state
+        description: "Таблица управления версиями загрузки"
+        columns:
+          - name: mart_name
+            tests:
+              - unique
+              - not_null
+          - name: version_id
+            tests:
+              - not_null
+              - dbt_utils.accepted_range:
+                  min_value: 0
+          - name: deleted_flg
+            tests:
+              - not_null
+          - name: updated_at
+            tests:
+              - not_null

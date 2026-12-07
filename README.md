@@ -52,6 +52,9 @@ The repository compares multiple ways of building the exact same business entity
 Copy `.env.example` to `.env` (adjust credentials if needed) and bootstrap the entire stack:
 ```bash
 cp .env.example .env
+Copy `dbt/profiles_example.yml` to `dbt/profiles.yml` (adjust credentials if needed) and bootstrap the entire stack:
+```bash
+cp dbt/profiles_example.yml dbt/profiles.yml
 make init
 ```
 
