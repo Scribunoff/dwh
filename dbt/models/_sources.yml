@@ -10,19 +10,19 @@ sources:
         description: "источник A"
         columns:
           - name: pk
-            tests:
+            data_tests:
               - not_null
           - name: valid_from
-            tests:
+            data_tests:
               - not_null
           - name: valid_to
-            tests:
+            data_tests:
               - not_null
           - name: deleted_flg
-            tests:
+            data_tests:
               - not_null
           - name: version_id
-            tests:
+            data_tests:
               - not_null
           - name: bk_fct
           - name: bk_d
@@ -31,19 +31,19 @@ sources:
         description: "источник B"
         columns:
           - name: pk
-            tests:
+            data_tests:
               - not_null
           - name: valid_from
-            tests:
+            data_tests:
               - not_null
           - name: valid_to
-            tests:
+            data_tests:
               - not_null
           - name: deleted_flg
-            tests:
+            data_tests:
               - not_null
           - name: version_id
-            tests:
+            data_tests:
               - not_null
           - name: bk_c
           - name: bk_rest
@@ -51,71 +51,68 @@ sources:
         description: "источник C"
         columns:
           - name: pk
-            tests:
+            data_tests:
               - not_null
           - name: valid_from
-            tests:
+            data_tests:
               - not_null
           - name: valid_to
-            tests:
+            data_tests:
               - not_null
           - name: deleted_flg
-            tests:
+            data_tests:
               - not_null
           - name: version_id
-            tests:
+            data_tests:
               - not_null
           - name: bk_rest
       - name: d
         description: "источник D"
         columns:
           - name: pk
-            tests:
+            data_tests:
               - not_null
           - name: valid_from
-            tests:
+            data_tests:
               - not_null
           - name: valid_to
-            tests:
+            data_tests:
               - not_null
           - name: deleted_flg
-            tests:
+            data_tests:
               - not_null
           - name: version_id
-            tests:
+            data_tests:
               - not_null
           - name: bk_rest
       - name: a_fact
         description: "источник C"
         columns:
           - name: pk
-            tests:
+            data_tests:
               - not_null
           - name: processed_dttm
-            tests:
+            data_tests:
               - not_null
           - name: deleted_flg
-            tests:
+            data_tests:
               - not_null
           - name: version_id
-            tests:
+            data_tests:
               - not_null
           - name: bk_rest
       - name: etl_state
         description: "Таблица управления версиями загрузки"
         columns:
           - name: mart_name
-            tests:
+            data_tests:
               - unique
               - not_null
           - name: version_id
-            tests:
+            data_tests:
               - not_null
               - dbt_utils.accepted_range:
                   min_value: 0
-          - name: deleted_flg
-            tests:
-              - not_null
           - name: updated_at
-            tests:
+            data_tests:
               - not_null

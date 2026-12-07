@@ -13,11 +13,11 @@ from (
 	union
 	select distinct pk, valid_from from {{ ref('int_tl_fct') }}
 	union
-	select distinct pk, valid_to as valid_from from {{ ref('int_tl_a') }} where valid_to <> cast(var('max_date') as timestamp(0))
+	select distinct pk, valid_to as valid_from from {{ ref('int_tl_a') }} where valid_to <> cast('{{ var("max_date") }}' as timestamp(0))
 	union
-	select distinct pk, valid_to as valid_from from {{ ref('int_tl_b') }} where valid_to <> cast(var('max_date') as timestamp(0))
+	select distinct pk, valid_to as valid_from from {{ ref('int_tl_b') }} where valid_to <> cast('{{ var("max_date") }}' as timestamp(0))
 	union
-	select distinct pk, valid_to as valid_from from {{ ref('int_tl_c') }} where valid_to <> cast(var('max_date') as timestamp(0))
+	select distinct pk, valid_to as valid_from from {{ ref('int_tl_c') }} where valid_to <> cast('{{ var("max_date") }}' as timestamp(0))
 	union
-	select distinct pk, valid_to as valid_from from {{ ref('int_tl_d') }} where valid_to <> cast(var('max_date') as timestamp(0))
+	select distinct pk, valid_to as valid_from from {{ ref('int_tl_d') }} where valid_to <> cast('{{ var("max_date") }}' as timestamp(0))
 ) as tl

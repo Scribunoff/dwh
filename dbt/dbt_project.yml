@@ -25,3 +25,4 @@ models:
       +materialized: incremental
       +incremental_strategy: delete+insert
       +schema: "{{ var('wrk_schema') }}"
+      +on_schema_change: "fail"

@@ -5,6 +5,7 @@ from airflow.exceptions import AirflowSkipException
 from airflow.operators.bash import BashOperator
 from airflow.operators.python import PythonOperator
 from airflow.providers.postgres.hooks.postgres import PostgresHook
+import os
 
 def resolve_watermark(**context) -> int:
     params = context.get("params", {})
@@ -59,13 +60,16 @@ def resolve_watermark(**context) -> int:
     ti.log.info(f"Watermark resolved: prev={prev}, current={wm}. Delta window: ({prev}, {wm}]")
     return wm
 
+DBT_BIN = os.getenv("DBT_EXECUTABLE_PATH", "/home/airflow/dbt-venv/bin/dbt")
+DBT_PROJECT_DIR = os.getenv("DBT_PROJECT_DIR", "/opt/airflow/dbt")
 DBT_VARS = (
     '{"wm": {{ ti.xcom_pull(task_ids="resolve_watermark", key="watermark") | int }}, '
     '"prev_wm": {{ ti.xcom_pull(task_ids="resolve_watermark", key="prev_watermark") | int }}, '
-    '"postfix": {{ params.postfix | tojson }}, '
+    '"postfix": {{ params.postfix | default("", true) | tojson }}, '
     '"wrk_schema": {{ params.schema_work | tojson }}, '
     '"max_date": "2999-12-31 00:00:00"}'
 )
+
 
 with DAG(
     dag_id="dbt_mart_sql",
@@ -97,9 +101,12 @@ with DAG(
     dbt_build = BashOperator(
         task_id="dbt_build",
         bash_command=(
-            f"cd /opt/airflow/dbt && "
-            f"dbt build --select +dim_mart --profiles-dir . --vars '{DBT_VARS}'"
+            f"cd {DBT_PROJECT_DIR} && "
+            f"{DBT_BIN} deps --profiles-dir . --vars '{DBT_VARS}' && "
+            f"{DBT_BIN} build --log-level debug --select +dim_mart source:raw.etl_state --profiles-dir . --vars '{DBT_VARS}'"
         ),
     )
+
+
 
     get_watermark >> dbt_build

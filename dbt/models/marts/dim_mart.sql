@@ -2,8 +2,11 @@
     materialized='incremental',
     unique_key=['pk', 'valid_from', 'branch_cd'],
     incremental_strategy='delete+insert',
+    on_schema_change='fail',
     post_hook="{{ update_etl_state(this.name) }}"
 ) }}
+
+-- depends_on: {{ ref('int_inc_res') }}
 
 select
     pk::text as pk,
@@ -16,7 +19,7 @@ select
     valid_from::timestamp as valid_from,
     valid_to::timestamp as valid_to,
     false::boolean as deleted_flg,
-    {{ var('wm') }} as version_id
+    {{ var('wm') }}::bigint as version_id
 from {{ ref('int_step_final') }}
 
 {% if is_incremental() %}
@@ -33,7 +36,7 @@ select
     src.valid_from::timestamp as valid_from,
     src.valid_to::timestamp as valid_to,
     true::boolean as deleted_flg,
-    {{ var('wm') }} as version_id
+    {{ var('wm') }}::bigint as version_id
 from {{ this }} as src
 inner join (select distinct pk from {{ ref('int_inc_res') }}) inc
     on src.pk = inc.pk
