@@ -52,6 +52,9 @@ The repository compares multiple ways of building the exact same business entity
 Copy `.env.example` to `.env` (adjust credentials if needed) and bootstrap the entire stack:
 ```bash
 cp .env.example .env
+Copy `dbt/profiles_example.yml` to `dbt/profiles.yml` (adjust credentials if needed) and bootstrap the entire stack:
+```bash
+cp dbt/profiles_example.yml dbt/profiles.yml
 make init
 ```
 
@@ -94,6 +97,6 @@ make nuke && make init
 
 - [x] Dockerized local infrastructure (`Airflow` + `PostgreSQL` + `Makefile` automation)
 - [x] Pure SQL incremental SCD2 implementation & reconciliation tests on PostgreSQL
-- [ ] `dbt custom incremental` SCD2 models on PostgreSQL
+- [x] `dbt custom incremental` SCD2 models on PostgreSQL
 - [ ] PySpark & `dbt-spark` SCD2 implementation on Lakehouse format
 - [ ] `dbt-snowflake` integration & benchmark comparison matrix

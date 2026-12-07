@@ -1,0 +1,67 @@
+version: 2
+
+models:
+  - name: dim_mart
+    description: "Историческая SCD2-витрина по сущностям A, B, C, D и фактам"
+    config:
+      contract:
+        enforced: true
+
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns:
+            - pk
+            - valid_from
+            - branch_cd
+
+    columns:
+      - name: pk
+        data_type: text
+        constraints:
+          - type: not_null
+        data_tests:
+          - not_null
+
+      - name: bk_a
+        data_type: text
+
+      - name: fct_a
+        data_type: text
+
+      - name: bk_b
+        data_type: text
+
+      - name: bk_c
+        data_type: text
+
+      - name: bk_d
+        data_type: text
+
+      - name: branch_cd
+        data_type: text
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: ['branch_a', 'branch_b']
+
+      - name: valid_from
+        data_type: timestamp
+        constraints:
+          - type: not_null
+        data_tests:
+          - not_null
+
+      - name: valid_to
+        data_type: timestamp
+        data_tests:
+          - not_null
+
+      - name: deleted_flg
+        data_type: boolean
+        data_tests:
+          - not_null
+
+      - name: version_id
+        data_type: bigint
+        data_tests:
+          - not_null

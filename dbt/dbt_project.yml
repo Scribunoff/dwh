@@ -1,0 +1,28 @@
+name: 'dwh_project'
+version: '1.0.0'
+config-version: 2
+profile: 'dwh'
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+
+vars:
+  wm: 0
+  prev_wm: 0
+  postfix: ""
+  wrk_schema: "raw"
+  max_date: "2999-12-31 00:00:00"
+
+models:
+  dwh_project:
+    staging:
+      +materialized: view
+      +schema: "{{ var('wrk_schema') }}"
+    intermediate:
+      +materialized: table
+      +schema: "{{ var('wrk_schema') }}"
+    marts:
+      +materialized: incremental
+      +incremental_strategy: delete+insert
+      +schema: "{{ var('wrk_schema') }}"
+      +on_schema_change: "fail"

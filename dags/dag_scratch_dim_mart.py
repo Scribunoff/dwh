@@ -437,7 +437,7 @@ with DAG(
         "retry_exponential_backoff": True,
         "max_retry_delay": timedelta(minutes=30),
     },
-    tags=["dwh", "scd2", "append_only"],
+    tags=["dwh", "scd2", "append_only", "pure"],
     params={"left_version_id": None, "right_version_id": None, "postfix":"", "schema_work":"raw"},
 ) as dag:
 
