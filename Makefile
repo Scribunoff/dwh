@@ -167,7 +167,7 @@ logs-airflow: ## Логи Airflow
 logs-superset: ## Логи Superset
 	@$(COMPOSE) logs -f --tail=100 superset
 logs-spark: ## Логи Spark
-	@$(COMPOSE) --profile spark logs -f --tail=100 spark
+	@$(COMPOSE) logs -f --tail=100 spark spark-worker
 logs-postgres: ## Логи Postgres
 	@$(COMPOSE) logs -f --tail=100 postgres
 logs-minio: ## Логи MinIO
@@ -308,6 +308,21 @@ spark-smoke: ## Smoke-test Spark (временный контейнер)
 	fi
 	@docker run --rm -v "$$PWD/spark-test":/tmp/work -w /tmp/work \
 		deltaio/delta-docker:latest /opt/spark/bin/spark-submit test.py
+
+# ============================================================
+# Spark & Lakehouse
+# ============================================================
+SPARK_SUBMIT := $(COMPOSE) exec airflow-webserver spark-submit \
+	--master spark://spark:7077 \
+	--packages io.delta:delta-spark_2.12:3.2.0,org.apache.hadoop:hadoop-aws:3.3.4,org.postgresql:postgresql:42.7.3
+
+.PHONY: lakehouse-init spark-mart
+lakehouse-init: ## Перелить raw таблицы из Postgres в Delta Lake (MinIO)
+	@$(SPARK_SUBMIT) /opt/airflow/spark-scripts/jobs/init_lakehouse.py
+
+spark-mart: ## Запустить сборку dim_mart на PySpark вручную
+	@$(SPARK_SUBMIT) /opt/airflow/spark-scripts/jobs/build_dim_mart.py
+
 
 # ============================================================
 # Диагностика
