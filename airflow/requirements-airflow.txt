@@ -1,5 +1,7 @@
+apache-airflow==2.9.3
 great_expectations==1.24.1
 pyspark==3.5.*
 delta-spark==3.2.*
 apache-airflow-providers-amazon
+apache-airflow-providers-apache-spark
 boto3
