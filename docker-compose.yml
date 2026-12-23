@@ -180,6 +180,48 @@ services:
     networks:
       - data-net
 
+  trino:
+    image: trinodb/trino:464
+    container_name: trino
+    env_file:
+      - .env
+    volumes:
+      - ./infr/trino/catalog:/etc/trino/catalog
+      - ./infr/trino:/opt/trino-init
+    ports:
+      - "8082:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/v1/info"]
+      interval: 5s
+      retries: 10
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - data-net
+
+  trino-init:
+    image: trinodb/trino:464
+    volumes:
+      - ./infr/trino:/opt/trino-init
+    depends_on:
+      trino:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      until trino --server http://trino:8080 --catalog lakehouse --execute 'SELECT 1' >/dev/null 2>&1; do
+        echo 'Waiting for Trino to finish initializing...';
+        sleep 2;
+      done;
+      trino --server http://trino:8080 --catalog lakehouse --ignore-errors --file /opt/trino-init/init.sql;
+      exit 0;
+      "
+    networks:
+      - data-net
+
+
+
+
 volumes:
   postgres-data:
   minio-data:

@@ -4,18 +4,17 @@ from airflow import DAG
 from airflow.exceptions import AirflowSkipException
 from airflow.operators.python import PythonOperator
 from airflow.providers.apache.spark.operators.spark_submit import SparkSubmitOperator
+from airflow.operators.python import ExternalPythonOperator
 
 
-def resolve_delta_watermark(**context) -> int:
-    """Читаем границы окна напрямую из Delta-таблицы raw/etl_state в MinIO."""
-    import os
+
+def resolve_delta_watermark(params: dict) -> dict:
     import sys
 
     sys.path.append("/opt/airflow/spark-scripts")
     from common.spark_session import get_spark_session
     from pyspark.sql import functions as F
 
-    params = context.get("params", {})
     postfix = params.get("postfix") or ""
     base_path = params.get("base_path") or "s3a://lakehouse-data"
     manual_wm = params.get("right_version_id")
@@ -36,7 +35,7 @@ def resolve_delta_watermark(**context) -> int:
             )
             if src_agg.count() < len(sources):
                 raise ValueError("Watermark is null — не все 5 источников загружены в Delta etl_state")
-            wm = src_agg.agg(F.min("version_id")).collect()[0][0]
+            wm = int(src_agg.agg(F.min("version_id")).collect()[0][0])
 
         if manual_prev is not None:
             prev = int(manual_prev)
@@ -54,13 +53,10 @@ def resolve_delta_watermark(**context) -> int:
                 f"Нет новых данных для обработки в Delta. Версия ({prev}) >= источников ({wm})."
             )
 
-        ti = context["ti"]
-        ti.xcom_push(key="watermark", value=int(wm))
-        ti.xcom_push(key="prev_watermark", value=int(prev))
-        ti.log.info(f"Delta Watermark resolved: prev={prev}, current={wm}")
-        return int(wm)
+        return {"watermark": wm, "prev_watermark": prev}
     finally:
         spark.stop()
+
 
 
 with DAG(
@@ -83,9 +79,11 @@ with DAG(
     },
 ) as dag:
 
-    get_watermark = PythonOperator(
+    get_watermark = ExternalPythonOperator(
         task_id="resolve_watermark",
+        python="/home/airflow/spark-venv/bin/python",
         python_callable=resolve_delta_watermark,
+        op_kwargs={"params": "{{ params }}"},
     )
 
     build_mart = SparkSubmitOperator(
@@ -99,14 +97,15 @@ with DAG(
         },
         application_args=[
             "--prev-wm",
-            "{{ ti.xcom_pull(task_ids='resolve_watermark', key='prev_watermark') }}",
+            "{{ ti.xcom_pull(task_ids='resolve_watermark')['prev_watermark'] }}",
             "--wm",
-            "{{ ti.xcom_pull(task_ids='resolve_watermark', key='watermark') }}",
+            "{{ ti.xcom_pull(task_ids='resolve_watermark')['watermark'] }}",
             "--postfix",
             "{{ params.postfix or '' }}",
             "--base-path",
             "{{ params.base_path or 's3a://lakehouse-data' }}",
         ],
     )
+
 
     get_watermark >> build_mart

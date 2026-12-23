@@ -323,6 +323,16 @@ lakehouse-init: ## Перелить raw таблицы из Postgres в Delta La
 spark-mart: ## Запустить сборку dim_mart на PySpark вручную
 	@$(SPARK_SUBMIT) /opt/airflow/spark-scripts/jobs/build_dim_mart.py
 
+# ============================================================
+# Trino (SQL over Lakehouse)
+# ============================================================
+.PHONY: trino-init trino-cli
+trino-init: ## Зарегистрировать Delta-таблицы в Trino из infr/trino/init.sql
+	@$(COMPOSE) exec -T trino trino --catalog lakehouse < infr/trino/init.sql
+
+trino-cli: ## Открыть интерактивную SQL-консоль Trino
+	@$(COMPOSE) exec trino trino --catalog lakehouse
+
 
 # ============================================================
 # Диагностика
